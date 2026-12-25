@@ -40,7 +40,7 @@ object GeminiHelper {
                 bodyObj.put("generationConfig", genConfig)
                 val body = bodyObj.toString()
 
-                val models = listOf("gemini-2.5-flash-lite", "gemini-2.5-flash")
+                val models = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash")
                 var lastError = "Falha ao conectar com Gemini"
 
                 for (modelName in models) {
