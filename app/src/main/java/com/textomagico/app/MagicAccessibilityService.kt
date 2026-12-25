@@ -283,20 +283,39 @@ class MagicAccessibilityService : AccessibilityService() {
 
         popupView!!.findViewById<Button>(R.id.btnInserir).setOnClickListener {
             val finalText = edtPreview.text.toString()
-            insertOrCopyText(finalText)
+            val savedTargetNode = activeNode
             closePopup()
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                insertOrCopyText(finalText, savedTargetNode)
+            }, 120L)
         }
 
         windowManager.addView(popupView, popupParams)
     }
 
-    private fun insertOrCopyText(text: String) {
-        val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: activeNode
+    private fun findEditableInTree(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (root == null) return null
+        if (root.isEditable && root.isVisibleToUser) return root
+        for (i in 0 until root.childCount) {
+            val found = findEditableInTree(root.getChild(i))
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun insertOrCopyText(text: String, savedNode: AccessibilityNodeInfo?) {
+        val targetNode = savedNode
+            ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: findEditableInTree(rootInActiveWindow)
+
         var inserted = false
-        if (node != null && node.isEditable) {
+        if (targetNode != null) {
+            targetNode.refresh()
+            targetNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             val args = Bundle()
             args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-            inserted = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            inserted = targetNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
             if (inserted) lastCapturedText = text
         }
 
