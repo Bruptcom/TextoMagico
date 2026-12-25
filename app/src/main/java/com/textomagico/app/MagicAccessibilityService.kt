@@ -91,7 +91,6 @@ class MagicAccessibilityService : AccessibilityService() {
         }
 
         traverse(root)
-        // Retorna o texto do elemento mais especifico (menor area) exatamente sob o balao
         return matches.minByOrNull { it.first }?.second ?: ""
     }
 
@@ -301,7 +300,6 @@ class MagicAccessibilityService : AccessibilityService() {
             if (inserted) lastCapturedText = text
         }
 
-        // Sempre salva tambem na area de transferencia (Copiar) para facilitar em qualquer app
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Texto Mágico", text))
 
