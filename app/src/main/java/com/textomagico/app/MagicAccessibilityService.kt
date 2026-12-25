@@ -259,7 +259,14 @@ class MagicAccessibilityService : AccessibilityService() {
             runAI("Reescreva o texto deixando-o mais claro, direto, educado e fácil de entender.", "Melhorando clareza")
         }
         popupView!!.findViewById<TextView>(R.id.btnSomar).setOnClickListener {
-            runAI("Este texto contém valores/itens de um orçamento. Identifique todos os valores monetários, some o total com precisão e devolva o texto organizado incluindo uma linha clara no final com o Total formatado em reais.", "Somando orçamento")
+            val current = edtPreview.text.toString().trim()
+            if (current.isBlank()) {
+                Toast.makeText(this, "Digite ou puxe o balão sobre um orçamento", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val result = calculateBudgetLocally(current)
+            edtPreview.setText(result)
+            txtStatus.text = "✅ Total calculado na hora!"
         }
         popupView!!.findViewById<TextView>(R.id.btnEmoji).setOnClickListener {
             runAI("Corrija o texto e adicione emojis adequados e naturais para deixá-lo mais amigável.", "Adicionando emojis")
@@ -338,6 +345,48 @@ class MagicAccessibilityService : AccessibilityService() {
         if (!inserted) {
             Toast.makeText(this, "Texto copiado! Cole onde desejar.", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun calculateBudgetLocally(text: String): String {
+        val lines = text.lines().toMutableList()
+        while (lines.isNotEmpty() && lines.last().trim().isEmpty()) {
+            lines.removeAt(lines.size - 1)
+        }
+        if (lines.isNotEmpty() && lines.last().trim().lowercase().startsWith("total")) {
+            lines.removeAt(lines.size - 1)
+            while (lines.isNotEmpty() && lines.last().trim().isEmpty()) {
+                lines.removeAt(lines.size - 1)
+            }
+        }
+
+        val cleanBody = lines.joinToString("\n")
+        val pattern = "(?:R\\$\\s*)(\\d{1,3}(?:\\.\\d{3})*(?:,\\d{2})?|\\d+(?:[.,]\\d{2})?)"
+        val regex = Regex(pattern, RegexOption.IGNORE_CASE)
+        var sum = 0.0
+        var count = 0
+
+        for (match in regex.findAll(cleanBody)) {
+            var rawNum = match.groupValues[1]
+            rawNum = if (rawNum.contains(",")) {
+                rawNum.replace(".", "").replace(",", ".")
+            } else if (rawNum.count { it == '.' } > 1 || (rawNum.contains(".") && rawNum.substringAfterLast(".").length == 3)) {
+                rawNum.replace(".", "")
+            } else {
+                rawNum
+            }
+            val value = rawNum.toDoubleOrNull()
+            if (value != null) {
+                sum += value
+                count++
+            }
+        }
+
+        if (count == 0) {
+            return cleanBody
+        }
+
+        val formatted = String.format(java.util.Locale("pt", "BR"), "%,.2f", sum)
+        return "$cleanBody\n\nTotal: R$ $formatted"
     }
 
     private fun closePopup() {
