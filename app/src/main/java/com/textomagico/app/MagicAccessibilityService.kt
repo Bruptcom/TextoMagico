@@ -1,8 +1,11 @@
 package com.textomagico.app
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.Bundle
 import android.provider.Settings
 import android.util.DisplayMetrics
@@ -52,18 +55,47 @@ class MagicAccessibilityService : AccessibilityService() {
         }
 
         val source = event.source ?: return
-        if (source.isEditable || event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED || event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) {
+        if (source.isEditable) {
+            activeNode = source
             val currentText = source.text?.toString() ?: ""
-            if (source.isEditable) {
-                activeNode = source
-                if (currentText.isNotBlank()) {
-                    lastCapturedText = currentText
-                }
+            if (currentText.isNotBlank()) {
+                lastCapturedText = currentText
             }
         }
     }
 
-    private fun extractCurrentScreenText(): String {
+    private fun getStatusBarHeight(): Int {
+        val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else 0
+    }
+
+    private fun findTextAtPoint(targetX: Int, targetY: Int): String {
+        val root = rootInActiveWindow ?: return ""
+        val matches = mutableListOf<Pair<Int, String>>()
+
+        fun traverse(node: AccessibilityNodeInfo?) {
+            if (node == null) return
+            val rect = Rect()
+            node.getBoundsInScreen(rect)
+
+            if (rect.contains(targetX, targetY)) {
+                val txt = (node.text ?: node.contentDescription)?.toString()?.trim() ?: ""
+                if (txt.isNotBlank()) {
+                    val area = rect.width() * rect.height()
+                    matches.add(Pair(area, txt))
+                }
+            }
+            for (i in 0 until node.childCount) {
+                traverse(node.getChild(i))
+            }
+        }
+
+        traverse(root)
+        // Retorna o texto do elemento mais especifico (menor area) exatamente sob o balao
+        return matches.minByOrNull { it.first }?.second ?: ""
+    }
+
+    private fun extractEditableText(): String {
         val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (focused != null) {
             activeNode = focused
@@ -136,15 +168,20 @@ class MagicAccessibilityService : AccessibilityService() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val centerX = params.x + (27 * density)
+                    val dropX = (params.x + (27 * density)).toInt()
+                    val dropY = (params.y + (27 * density) + getStatusBarHeight()).toInt()
+
                     val marginZone = screenWidth * 0.18f
-                    val droppedInCenter = centerX > marginZone && centerX < (screenWidth - marginZone)
+                    val droppedInCenter = dropX > marginZone && dropX < (screenWidth - marginZone)
 
                     snapToEdge(rootFrame, params, screenWidth, density)
 
-                    // Abre o popup se puxar e soltar no meio/cima do texto OU se der um toque rapido
-                    if (!isDragging || droppedInCenter) {
-                        val textToUse = extractCurrentScreenText()
+                    if (droppedInCenter) {
+                        val textUnderBubble = findTextAtPoint(dropX, dropY)
+                        val textToUse = if (textUnderBubble.isNotBlank()) textUnderBubble else extractEditableText()
+                        openPopupWindow(textToUse)
+                    } else if (!isDragging) {
+                        val textToUse = extractEditableText()
                         openPopupWindow(textToUse)
                     }
                     true
@@ -198,7 +235,7 @@ class MagicAccessibilityService : AccessibilityService() {
         fun runAI(instruction: String, label: String) {
             val current = edtPreview.text.toString().trim()
             if (current.isBlank()) {
-                Toast.makeText(this, "Digite ou cole um texto primeiro", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Digite ou puxe o balão sobre um texto", Toast.LENGTH_SHORT).show()
                 return
             }
             val apiKey = getSharedPreferences("TextoMagicoPrefs", Context.MODE_PRIVATE)
@@ -247,22 +284,29 @@ class MagicAccessibilityService : AccessibilityService() {
 
         popupView!!.findViewById<Button>(R.id.btnInserir).setOnClickListener {
             val finalText = edtPreview.text.toString()
-            insertTextIntoActiveField(finalText)
+            insertOrCopyText(finalText)
             closePopup()
         }
 
         windowManager.addView(popupView, popupParams)
     }
 
-    private fun insertTextIntoActiveField(text: String) {
+    private fun insertOrCopyText(text: String) {
         val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: activeNode
-        if (node != null) {
+        var inserted = false
+        if (node != null && node.isEditable) {
             val args = Bundle()
             args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-            node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-            lastCapturedText = text
-        } else {
-            Toast.makeText(this, "Não foi possível localizar o campo de texto", Toast.LENGTH_SHORT).show()
+            inserted = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            if (inserted) lastCapturedText = text
+        }
+
+        // Sempre salva tambem na area de transferencia (Copiar) para facilitar em qualquer app
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Texto Mágico", text))
+
+        if (!inserted) {
+            Toast.makeText(this, "Texto copiado! Cole onde desejar.", Toast.LENGTH_SHORT).show()
         }
     }
 
