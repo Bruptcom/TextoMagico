@@ -14,35 +14,6 @@ object GeminiHelper {
         return "https://" + "generativelanguage" + "." + "googleapis" + ".com/v1beta/"
     }
 
-    private fun discoverAvailableModels(apiKey: String): List<String> {
-        val found = mutableListOf<String>()
-        try {
-            val url = URL(getBaseHost() + "models?key=" + apiKey)
-            val conn = url.openConnection() as HttpURLConnection
-            conn.requestMethod = "GET"
-            conn.connectTimeout = 8000
-            conn.readTimeout = 8000
-            if (conn.responseCode in 200..299) {
-                val res = conn.inputStream.bufferedReader().use { it.readText() }
-                val models = JSONObject(res).optJSONArray("models") ?: JSONArray()
-                for (i in 0 until models.length()) {
-                    val m = models.getJSONObject(i)
-                    val methods = m.optJSONArray("supportedGenerationMethods")?.toString() ?: ""
-                    val name = m.optString("name", "").removePrefix("models/")
-                    if (methods.contains("generateContent") && name.contains("flash") && !name.contains("tts") && !name.contains("audio") && !name.contains("image") && !name.contains("live")) {
-                        found.add(name)
-                    }
-                }
-            }
-        } catch (_: Exception) {}
-
-        val fallbacks = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")
-        for (fb in fallbacks) {
-            if (!found.contains(fb)) found.add(fb)
-        }
-        return found
-    }
-
     suspend fun processText(apiKey: String, text: String, instruction: String): Result<String> {
         return withContext(Dispatchers.IO) {
             try {
@@ -59,20 +30,26 @@ object GeminiHelper {
                     "- Mantenha a formatação e quebras de linha originais.\n\n" +
                     "Texto original:\n" + text
 
-                val body = JSONObject().put("contents", JSONArray().put(
+                val bodyObj = JSONObject()
+                bodyObj.put("contents", JSONArray().put(
                     JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-                )).toString()
+                ))
+                val genConfig = JSONObject()
+                genConfig.put("temperature", 0.2)
+                genConfig.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+                bodyObj.put("generationConfig", genConfig)
+                val body = bodyObj.toString()
 
-                val modelsToTry = discoverAvailableModels(cleanKey)
-                var lastError = "Nenhum modelo disponível para esta chave"
+                val models = listOf("gemini-2.5-flash-lite", "gemini-2.5-flash")
+                var lastError = "Falha ao conectar com Gemini"
 
-                for (modelName in modelsToTry) {
+                for (modelName in models) {
                     val endpoint = getBaseHost() + "models/" + modelName + ":generateContent?key=" + cleanKey
                     val conn = URL(endpoint).openConnection() as HttpURLConnection
                     conn.requestMethod = "POST"
                     conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                    conn.connectTimeout = 10000
-                    conn.readTimeout = 15000
+                    conn.connectTimeout = 20000
+                    conn.readTimeout = 25000
                     conn.doOutput = true
 
                     OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(body) }
@@ -103,7 +80,7 @@ object GeminiHelper {
 
                 Result.failure(Exception(lastError))
             } catch (e: Exception) {
-                Result.failure(Exception(e.message ?: "Falha de conexão"))
+                Result.failure(Exception(e.message ?: "Sem conexão com a internet"))
             }
         }
     }
