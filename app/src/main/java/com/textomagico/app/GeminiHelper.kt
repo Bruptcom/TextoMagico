@@ -29,7 +29,7 @@ object GeminiHelper {
                     val m = models.getJSONObject(i)
                     val methods = m.optJSONArray("supportedGenerationMethods")?.toString() ?: ""
                     val name = m.optString("name", "").removePrefix("models/")
-                    if (methods.contains("generateContent") && name.contains("flash")) {
+                    if (methods.contains("generateContent") && name.contains("flash") && !name.contains("tts") && !name.contains("audio") && !name.contains("image") && !name.contains("live")) {
                         found.add(name)
                     }
                 }
@@ -97,7 +97,7 @@ object GeminiHelper {
                         } catch (_: Exception) {
                             "HTTP " + code
                         }
-                        if (code == 400 || code == 403) break
+                        if (code == 403) break
                     }
                 }
 
