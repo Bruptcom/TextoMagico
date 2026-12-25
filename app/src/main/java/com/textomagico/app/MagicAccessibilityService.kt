@@ -4,8 +4,6 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Gravity
@@ -37,8 +35,6 @@ class MagicAccessibilityService : AccessibilityService() {
     private var lastCapturedText: String = ""
     private var isPopupShowing = false
 
-    private val handler = Handler(Looper.getMainLooper())
-    private var typingTimerRunnable: Runnable? = null
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
 
     override fun onServiceConnected() {
@@ -56,29 +52,33 @@ class MagicAccessibilityService : AccessibilityService() {
         }
 
         val source = event.source ?: return
-        if (source.isEditable || event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+        if (source.isEditable || event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED || event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) {
             val currentText = source.text?.toString() ?: ""
-            if (currentText.isNotBlank() && !isPopupShowing) {
+            if (source.isEditable) {
                 activeNode = source
-                lastCapturedText = currentText
-                restartTypingTimer()
+                if (currentText.isNotBlank()) {
+                    lastCapturedText = currentText
+                }
             }
         }
     }
 
-    private fun restartTypingTimer() {
-        typingTimerRunnable?.let { handler.removeCallbacks(it) }
-        val prefs = getSharedPreferences("TextoMagicoPrefs", Context.MODE_PRIVATE)
-        val autoOpen = prefs.getBoolean("auto_open_15s", true)
-        if (!autoOpen) return
-
-        typingTimerRunnable = Runnable {
-            if (!isPopupShowing && lastCapturedText.length >= 4) {
-                openPopupWindow(lastCapturedText)
+    private fun extractCurrentScreenText(): String {
+        val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if (focused != null) {
+            activeNode = focused
+            val txt = focused.text?.toString() ?: ""
+            if (txt.isNotBlank()) {
+                lastCapturedText = txt
+                return txt
             }
         }
-        // Dispara em 1.5 segundo (1500ms) após parar de digitar
-        handler.postDelayed(typingTimerRunnable!!, 1500L)
+        val activeTxt = activeNode?.text?.toString() ?: ""
+        if (activeTxt.isNotBlank()) {
+            lastCapturedText = activeTxt
+            return activeTxt
+        }
+        return lastCapturedText
     }
 
     private fun showFloatingBubble() {
@@ -104,7 +104,6 @@ class MagicAccessibilityService : AccessibilityService() {
             y = metrics.heightPixels / 3
         }
 
-        // Começa recolhido como meia-lua na borda direita
         rootFrame.setBackgroundResource(R.drawable.bg_bubble_half_right)
 
         var initialX = 0
@@ -122,7 +121,6 @@ class MagicAccessibilityService : AccessibilityService() {
                     initialTouchX = event.rawX
                     initialTouchY = event.rawY
                     isDragging = false
-                    // Expande para bola translúcida ao tocar
                     params.width = (54 * density).toInt()
                     rootFrame.setBackgroundResource(R.drawable.bg_bubble_circle)
                     windowManager.updateViewLayout(bubbleView, params)
@@ -131,19 +129,23 @@ class MagicAccessibilityService : AccessibilityService() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - initialTouchX).toInt()
                     val dy = (event.rawY - initialTouchY).toInt()
-                    if (abs(dx) > 10 || abs(dy) > 10) isDragging = true
+                    if (abs(dx) > 12 || abs(dy) > 12) isDragging = true
                     params.x = initialX + dx
                     params.y = initialY + dy
                     windowManager.updateViewLayout(bubbleView, params)
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!isDragging) {
-                        snapToEdge(rootFrame, params, screenWidth, density)
-                        val textToUse = activeNode?.text?.toString() ?: lastCapturedText
+                    val centerX = params.x + (27 * density)
+                    val marginZone = screenWidth * 0.18f
+                    val droppedInCenter = centerX > marginZone && centerX < (screenWidth - marginZone)
+
+                    snapToEdge(rootFrame, params, screenWidth, density)
+
+                    // Abre o popup se puxar e soltar no meio/cima do texto OU se der um toque rapido
+                    if (!isDragging || droppedInCenter) {
+                        val textToUse = extractCurrentScreenText()
                         openPopupWindow(textToUse)
-                    } else {
-                        snapToEdge(rootFrame, params, screenWidth, density)
                     }
                     true
                 }
@@ -172,8 +174,13 @@ class MagicAccessibilityService : AccessibilityService() {
         isPopupShowing = true
 
         popupView = LayoutInflater.from(this).inflate(R.layout.floating_popup, null)
+
+        val metrics = DisplayMetrics()
+        windowManager.defaultDisplay.getMetrics(metrics)
+        val popupWidth = (metrics.widthPixels * 0.90).toInt()
+
         val popupParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            popupWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -216,7 +223,7 @@ class MagicAccessibilityService : AccessibilityService() {
             runAI("Reescreva o texto deixando-o mais claro, direto, educado e fácil de entender.", "Melhorando clareza")
         }
         popupView!!.findViewById<TextView>(R.id.btnSomar).setOnClickListener {
-            runAI("Este texto contém valores/itens de um orçamento. Identifique todos os valores monetários, some o total com precisão e devolva o texto organizado incluindo uma linha clara no final com o 'Total: R$ ...' formatado em reais.", "Somando orçamento")
+            runAI("Este texto contém valores/itens de um orçamento. Identifique todos os valores monetários, some o total com precisão e devolva o texto organizado incluindo uma linha clara no final com o Total formatado em reais.", "Somando orçamento")
         }
         popupView!!.findViewById<TextView>(R.id.btnEmoji).setOnClickListener {
             runAI("Corrija o texto e adicione emojis adequados e naturais para deixá-lo mais amigável.", "Adicionando emojis")
@@ -248,7 +255,7 @@ class MagicAccessibilityService : AccessibilityService() {
     }
 
     private fun insertTextIntoActiveField(text: String) {
-        val node = activeNode ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: activeNode
         if (node != null) {
             val args = Bundle()
             args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
