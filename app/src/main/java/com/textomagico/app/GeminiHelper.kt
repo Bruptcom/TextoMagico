@@ -17,7 +17,7 @@ object GeminiHelper {
                     return@withContext Result.failure(Exception("Configure sua API Key do Gemini no app primeiro."))
                 }
 
-                val url = URL("https://googleapis.com")
+                val url = URL("https://generativelanguage.googleapis.com")
                 val conn = url.openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
@@ -68,7 +68,7 @@ object GeminiHelper {
             } catch (e: Exception) {
                 // Fallback seguro caso o JSON venha no formato 'candidates'
                 try {
-                    val url = URL("https://googleapis.com")
+                    val url = URL("https://generativelanguage.googleapis.com")
                     val conn = url.openConnection() as HttpURLConnection
                     conn.requestMethod = "POST"
                     conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
