@@ -304,23 +304,36 @@ class MagicAccessibilityService : AccessibilityService() {
     }
 
     private fun insertOrCopyText(text: String, savedNode: AccessibilityNodeInfo?) {
-        val targetNode = savedNode
-            ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Texto Mágico", text))
+
+        val targetNode = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             ?: findEditableInTree(rootInActiveWindow)
+            ?: savedNode
 
         var inserted = false
         if (targetNode != null) {
             targetNode.refresh()
             targetNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
             targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+
             val args = Bundle()
             args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
             inserted = targetNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+
+            if (!inserted) {
+                val currentLen = targetNode.text?.length ?: 0
+                if (currentLen > 0) {
+                    val selArgs = Bundle()
+                    selArgs.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                    selArgs.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, currentLen)
+                    targetNode.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selArgs)
+                }
+                inserted = targetNode.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            }
+
             if (inserted) lastCapturedText = text
         }
-
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Texto Mágico", text))
 
         if (!inserted) {
             Toast.makeText(this, "Texto copiado! Cole onde desejar.", Toast.LENGTH_SHORT).show()
