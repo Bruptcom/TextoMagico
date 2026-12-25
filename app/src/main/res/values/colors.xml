@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_cream">#F7F9F7</color>
+    <color name="card_white">#FFFFFF</color>
+    <color name="emerald_primary">#10B981</color>
+    <color name="emerald_dark">#065F46</color>
+    <color name="emerald_soft">#D1FAE5</color>
+    <color name="ink_dark">#111827</color>
+    <color name="ink_muted">#6B7280</color>
+    <color name="pill_bg">#F3F4F6</color>
+    <color name="bubble_glass">#CC10B981</color>
+    <color name="bubble_stroke">#80FFFFFF</color>
+</resources>

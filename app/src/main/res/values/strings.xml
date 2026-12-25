@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Texto Mágico</string>
+    <string name="accessibility_desc">Permite ao Texto Mágico ler o campo de digitação após pausa e inserir o texto corrigido.</string>
+</resources>

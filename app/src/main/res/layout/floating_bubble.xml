@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://android.com"
+    android:id="@+id/bubbleRoot"
+    android:layout_width="54dp"
+    android:layout_height="54dp"
+    android:background="@drawable/bg_bubble_circle"
+    android:elevation="8dp">
+
+    <ImageView
+        android:id="@+id/bubbleIcon"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:layout_gravity="center"
+        android:src="@drawable/ic_magic_pen"
+        android:contentDescription="Texto Mágico" />
+</FrameLayout>
