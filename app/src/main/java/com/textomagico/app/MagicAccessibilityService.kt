@@ -46,6 +46,8 @@ class MagicAccessibilityService : AccessibilityService() {
     private var isPopupShowing = false
     private var speechRecognizer: SpeechRecognizer? = null
     private var isListening = false
+    private var shouldKeepListening = false
+    private var accumulatedSpeech = StringBuilder()
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
 
@@ -287,16 +289,79 @@ class MagicAccessibilityService : AccessibilityService() {
             runAI("Se o texto estiver em português, traduza para inglês natural. Se estiver em outro idioma, traduza para português do Brasil.", "Traduzindo")
         }
         val btnMic = popupView!!.findViewById<TextView>(R.id.btnMicVoice)
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+        fun startContinuousListening() {
+            if (!shouldKeepListening || !isPopupShowing) return
+            shouldKeepListening = false
+        speechRecognizer?.destroy()
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 10000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 10000L)
+            }
+
+            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    isListening = true
+                    btnMic.text = "⏹️"
+                    txtStatus.text = "🎙️ Gravando... toque em ⏹️ para parar"
+                }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {
+                    isListening = false
+                }
+                override fun onError(error: Int) {
+                    isListening = false
+                    if (shouldKeepListening && isPopupShowing) {
+                        mainHandler.postDelayed({ startContinuousListening() }, 150L)
+                    } else {
+                        btnMic.text = "🎙️"
+                    }
+                }
+                override fun onResults(results: Bundle?) {
+                    isListening = false
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim() ?: ""
+                    if (spoken.isNotBlank()) {
+                        if (accumulatedSpeech.isNotEmpty()) accumulatedSpeech.append(" ")
+                        accumulatedSpeech.append(spoken)
+                        edtPreview.setText(accumulatedSpeech.toString())
+                    }
+                    if (shouldKeepListening && isPopupShowing) {
+                        mainHandler.postDelayed({ startContinuousListening() }, 100L)
+                    } else {
+                        btnMic.text = "🎙️"
+                        val finalSpoken = accumulatedSpeech.toString().trim()
+                        if (finalSpoken.isNotBlank()) {
+                            runAI("Corrija ortografia, pontuação e acentuação desta transcrição de áudio mantendo exatamente o que foi dito.", "Polindo áudio")
+                        } else {
+                            txtStatus.text = "Revise o texto e escolha uma ação"
+                        }
+                    }
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim() ?: ""
+                    if (partial.isNotBlank()) {
+                        val previewNow = if (accumulatedSpeech.isEmpty()) partial else "${accumulatedSpeech} $partial"
+                        edtPreview.setText(previewNow)
+                    }
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+
+            speechRecognizer?.startListening(intent)
+        }
+
         btnMic.setOnClickListener {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 Toast.makeText(this, "Abra o Texto Mágico e toque em Ativar Microfone", Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
-            if (isListening) {
-                speechRecognizer?.stopListening()
-                isListening = false
-                btnMic.text = "🎙️"
-                txtStatus.text = "Processando fala..."
                 return@setOnClickListener
             }
             if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -304,55 +369,24 @@ class MagicAccessibilityService : AccessibilityService() {
                 return@setOnClickListener
             }
 
-            speechRecognizer?.destroy()
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            }
-
-            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    isListening = true
-                    btnMic.text = "⏹️"
-                    txtStatus.text = "🎙️ Ouvindo... fale agora"
-                }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {
-                    isListening = false
-                    btnMic.text = "🎙️"
-                    txtStatus.text = "✨ Transcrevendo..."
-                }
-                override fun onError(error: Int) {
-                    isListening = false
-                    btnMic.text = "🎙️"
-                    txtStatus.text = "⚠️ Não ouvi áudio. Toque no microfone novamente"
-                }
-                override fun onResults(results: Bundle?) {
-                    isListening = false
-                    btnMic.text = "🎙️"
-                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val spoken = matches?.firstOrNull()?.trim() ?: ""
-                    if (spoken.isNotBlank()) {
-                        val existing = edtPreview.text.toString().trim()
-                        val combined = if (existing.isBlank()) spoken else "$existing $spoken"
-                        edtPreview.setText(combined)
+            if (shouldKeepListening) {
+                shouldKeepListening = false
+                btnMic.text = "🎙️"
+                txtStatus.text = "✨ Finalizando transcrição..."
+                if (isListening) {
+                    speechRecognizer?.stopListening()
+                } else {
+                    val finalSpoken = accumulatedSpeech.toString().trim()
+                    if (finalSpoken.isNotBlank()) {
                         runAI("Corrija ortografia, pontuação e acentuação desta transcrição de áudio mantendo exatamente o que foi dito.", "Polindo áudio")
                     }
                 }
-                override fun onPartialResults(partialResults: Bundle?) {
-                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
-                    if (partial.isNotBlank()) {
-                        txtStatus.text = "🎙️ $partial"
-                    }
-                }
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-
-            speechRecognizer?.startListening(intent)
+            } else {
+                accumulatedSpeech = StringBuilder(edtPreview.text.toString().trim())
+                shouldKeepListening = true
+                btnMic.text = "⏹️"
+                startContinuousListening()
+            }
         }
 
         popupView!!.findViewById<TextView>(R.id.btnSendCustom).setOnClickListener {
@@ -468,6 +502,7 @@ class MagicAccessibilityService : AccessibilityService() {
     }
 
     private fun closePopup() {
+        shouldKeepListening = false
         speechRecognizer?.destroy()
         speechRecognizer = null
         isListening = false
