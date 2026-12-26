@@ -105,22 +105,37 @@ class MagicAccessibilityService : AccessibilityService() {
         return matches.minByOrNull { it.first }?.second ?: ""
     }
 
+    private fun isPlaceholderText(node: AccessibilityNodeInfo?, raw: String): Boolean {
+        val clean = raw.trim()
+        if (clean.isEmpty()) return true
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && node?.isShowingHintText == true) {
+            return true
+        }
+        val hint = node?.hintText?.toString()?.trim() ?: ""
+        if (hint.isNotEmpty() && clean.equals(hint, ignoreCase = true)) return true
+        val commonHints = listOf("mensagem", "digite uma mensagem", "escreva uma mensagem", "pergunte o que quiser", "pesquisar")
+        return commonHints.contains(clean.lowercase())
+    }
+
     private fun extractEditableText(): String {
         val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (focused != null) {
             activeNode = focused
             val txt = focused.text?.toString() ?: ""
-            if (txt.isNotBlank()) {
+            if (!isPlaceholderText(focused, txt)) {
                 lastCapturedText = txt
                 return txt
+            } else {
+                lastCapturedText = ""
+                return ""
             }
         }
         val activeTxt = activeNode?.text?.toString() ?: ""
-        if (activeTxt.isNotBlank()) {
+        if (!isPlaceholderText(activeNode, activeTxt)) {
             lastCapturedText = activeTxt
             return activeTxt
         }
-        return lastCapturedText
+        return ""
     }
 
     private fun showFloatingBubble() {
@@ -382,7 +397,12 @@ class MagicAccessibilityService : AccessibilityService() {
                     }
                 }
             } else {
-                accumulatedSpeech = StringBuilder(edtPreview.text.toString().trim())
+                var currentBox = edtPreview.text.toString().trim()
+                if (isPlaceholderText(null, currentBox)) {
+                    currentBox = ""
+                    edtPreview.setText("")
+                }
+                accumulatedSpeech = StringBuilder(currentBox)
                 shouldKeepListening = true
                 btnMic.text = "⏹️"
                 startContinuousListening()
