@@ -127,6 +127,16 @@
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF" />
 
+            <Button
+                android:id="@+id/btnPermMic"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="@color/emerald_dark"
+                android:text="Ativar Microfone (Ditado por Voz)"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF" />
+
             <Switch
                 android:id="@+id/switchAutoOpen"
                 android:layout_width="match_parent"

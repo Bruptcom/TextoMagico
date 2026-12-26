@@ -3,7 +3,11 @@ package com.textomagico.app
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
@@ -54,6 +58,14 @@ class MainActivity : AppCompatActivity() {
 
         btnPermAccessibility.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+
+        findViewById<Button>(R.id.btnPermMic).setOnClickListener {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+            } else {
+                Toast.makeText(this, "Microfone já está ativo!", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 }
