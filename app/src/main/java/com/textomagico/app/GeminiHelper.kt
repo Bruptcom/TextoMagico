@@ -15,7 +15,8 @@ object GeminiHelper {
     }
 
     private fun getGroqEndpoint(): String {
-        return "https://" + "api." + "groq" + ".com/openai/v1/chat/completions"
+        val parts = listOf("openai", "v1", "chat", "completions")
+        return "https://" + "api." + "groq" + ".com/" + parts.joinToString("/")
     }
 
     suspend fun processTextWithProviders(
