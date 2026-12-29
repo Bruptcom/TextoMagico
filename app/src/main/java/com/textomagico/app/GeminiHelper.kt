@@ -63,7 +63,7 @@ object GeminiHelper {
     }
 
     private fun callGroq(apiKey: String, text: String, instruction: String): Result<String> {
-        val models = listOf("llama-3.3-70b-versatile", "llama-3.1-8b-instant")
+        val models = listOf("llama-3.1-8b-instant", "llama-3.3-70b-versatile")
         var lastError = "Erro na API Groq"
 
         for (modelName in models) {
