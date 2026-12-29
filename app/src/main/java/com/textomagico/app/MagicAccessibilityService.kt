@@ -263,12 +263,15 @@ class MagicAccessibilityService : AccessibilityService() {
                 Toast.makeText(this, "Digite ou puxe o balão sobre um texto", Toast.LENGTH_SHORT).show()
                 return
             }
-            val apiKey = getSharedPreferences("TextoMagicoPrefs", Context.MODE_PRIVATE)
-                .getString("gemini_api_key", "") ?: ""
+            val prefs = getSharedPreferences("TextoMagicoPrefs", Context.MODE_PRIVATE)
+            val provider = prefs.getString("ai_provider", "gemini") ?: "gemini"
+            val geminiKey = prefs.getString("gemini_api_key", "") ?: ""
+            val groqKey = prefs.getString("groq_api_key", "") ?: ""
+            val providerName = if (provider == "groq") "Groq" else "Gemini"
 
-            txtStatus.text = "✨ $label com Gemini..."
+            txtStatus.text = "✨ $label com $providerName..."
             serviceScope.launch {
-                val res = GeminiHelper.processText(apiKey, current, instruction)
+                val res = GeminiHelper.processTextWithProviders(provider, geminiKey, groqKey, current, instruction)
                 res.onSuccess { newText ->
                     edtPreview.setText(newText)
                     txtStatus.text = "✅ Pronto! Revise ou insira"

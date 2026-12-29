@@ -1,19 +1,21 @@
 package com.textomagico.app
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.Switch
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -22,22 +24,41 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         val prefs = getSharedPreferences("TextoMagicoPrefs", Context.MODE_PRIVATE)
+        val rgAiProvider = findViewById<RadioGroup>(R.id.rgAiProvider)
+        val rbGemini = findViewById<RadioButton>(R.id.rbGemini)
+        val rbGroq = findViewById<RadioButton>(R.id.rbGroq)
         val edtApiKey = findViewById<EditText>(R.id.edtApiKey)
+        val edtGroqApiKey = findViewById<EditText>(R.id.edtGroqApiKey)
         val btnSaveKey = findViewById<Button>(R.id.btnSaveKey)
         val btnPermOverlay = findViewById<Button>(R.id.btnPermOverlay)
         val btnPermAccessibility = findViewById<Button>(R.id.btnPermAccessibility)
         val switchAutoOpen = findViewById<Switch>(R.id.switchAutoOpen)
 
+        val savedProvider = prefs.getString("ai_provider", "gemini")
+        if (savedProvider == "groq") {
+            rbGroq.isChecked = true
+        } else {
+            rbGemini.isChecked = true
+        }
+
         edtApiKey.setText(prefs.getString("gemini_api_key", ""))
-        switchAutoOpen.isChecked = prefs.getBoolean("auto_open_15s", true)
+        edtGroqApiKey.setText(prefs.getString("groq_api_key", ""))
+        switchAutoOpen.isChecked = prefs.getBoolean("auto_open_15s", false)
 
         btnSaveKey.setOnClickListener {
-            val key = edtApiKey.text.toString().trim()
+            val geminiKey = edtApiKey.text.toString().trim()
+            val groqKey = edtGroqApiKey.text.toString().trim()
+            val selectedProvider = if (rgAiProvider.checkedRadioButtonId == R.id.rbGroq) "groq" else "gemini"
+
             prefs.edit()
-                .putString("gemini_api_key", key)
+                .putString("ai_provider", selectedProvider)
+                .putString("gemini_api_key", geminiKey)
+                .putString("groq_api_key", groqKey)
                 .putBoolean("auto_open_15s", switchAutoOpen.isChecked)
                 .apply()
-            Toast.makeText(this, "Configuração salva com sucesso!", Toast.LENGTH_SHORT).show()
+
+            val nomeIa = if (selectedProvider == "groq") "Groq" else "Google Gemini"
+            Toast.makeText(this, "Salvo! IA principal: $nomeIa", Toast.LENGTH_SHORT).show()
         }
 
         switchAutoOpen.setOnCheckedChangeListener { _, isChecked ->
