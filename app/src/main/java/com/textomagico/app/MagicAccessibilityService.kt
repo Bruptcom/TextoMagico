@@ -53,6 +53,7 @@ class MagicAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        System.setProperty("java.net.preferIPv4Stack", "true")
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         if (Settings.canDrawOverlays(this)) {
             showFloatingBubble()
