@@ -75,8 +75,8 @@ object GeminiHelper {
                 conn.setRequestProperty("Authorization", "Bearer $apiKey")
                 conn.setRequestProperty("Connection", "close")
                 conn.useCaches = false
-                conn.connectTimeout = 8000
-                conn.readTimeout = 10000
+                conn.connectTimeout = 4000
+                conn.readTimeout = 4500
                 conn.doOutput = true
 
                 val sysMsg = JSONObject()
@@ -140,7 +140,7 @@ object GeminiHelper {
         bodyObj.put("generationConfig", genConfig)
         val body = bodyObj.toString()
 
-        val models = listOf("gemini-3.8-flash", "gemini-3.5-flash-lite")
+        val models = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash")
         var lastError = "Erro de comunicacao com Gemini"
 
         for (modelName in models) {
@@ -152,8 +152,8 @@ object GeminiHelper {
                 conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 conn.setRequestProperty("Connection", "close")
                 conn.useCaches = false
-                conn.connectTimeout = 8000
-                conn.readTimeout = 10000
+                conn.connectTimeout = 4000
+                conn.readTimeout = 4500
                 conn.doOutput = true
 
                 OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(body) }
