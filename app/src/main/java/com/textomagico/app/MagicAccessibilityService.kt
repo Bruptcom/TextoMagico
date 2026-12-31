@@ -428,10 +428,10 @@ class MagicAccessibilityService : AccessibilityService() {
             val finalText = edtPreview.text.toString()
             val savedTargetNode = activeNode
             closePopup()
-            showMagicDustEffect()
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                 insertOrCopyText(finalText, savedTargetNode)
-            }, 120L)
+                showMagicDustEffect()
+            }, 130L)
         }
 
         windowManager.addView(popupView, popupParams)

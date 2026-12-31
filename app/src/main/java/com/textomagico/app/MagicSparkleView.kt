@@ -27,16 +27,18 @@ class MagicSparkleView(context: Context, private val onFinished: () -> Unit) : V
 
     private val particles = mutableListOf<Particle>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val starPath = Path()
     private var progress = 0f
     private var initialized = false
+    private val density = context.resources.displayMetrics.density
 
     private val colors = intArrayOf(
-        Color.parseColor("#FDE047"), // Ouro brilhante
-        Color.parseColor("#FBBF24"), // Ambar magico
+        Color.parseColor("#F59E0B"), // Ouro intenso (destaca no fundo branco)
+        Color.parseColor("#FBBF24"), // Ambar dourado
         Color.parseColor("#10B981"), // Verde esmeralda
-        Color.parseColor("#6EE7B7"), // Menta luminoso
-        Color.parseColor("#FFFFFF")  // Brilho branco
+        Color.parseColor("#059669"), // Esmeralda vibrante
+        Color.parseColor("#FDE047")  // Amarelo brilho
     )
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -50,21 +52,21 @@ class MagicSparkleView(context: Context, private val onFinished: () -> Unit) : V
 
     private fun spawnParticles(w: Float, h: Float) {
         val centerX = w * 0.5f
-        val centerY = h * 0.65f
-        for (i in 0 until 65) {
+        val centerY = h * 0.42f // Foca na area visivel acima do teclado
+        for (i in 0 until 120) {
             val angle = Random.nextDouble(0.0, Math.PI * 2)
-            val speed = Random.nextFloat() * 14f + 3f
-            val startX = centerX + (Random.nextFloat() - 0.5f) * (w * 0.65f)
-            val startY = centerY + (Random.nextFloat() - 0.5f) * (h * 0.25f)
+            val speed = (Random.nextFloat() * 7.5f + 2.0f) * density
+            val startX = centerX + (Random.nextFloat() - 0.5f) * (w * 0.85f)
+            val startY = centerY + (Random.nextFloat() - 0.5f) * (h * 0.32f)
             particles.add(
                 Particle(
                     x = startX,
                     y = startY,
                     vx = (cos(angle) * speed).toFloat(),
-                    vy = (sin(angle) * speed).toFloat() - 6f,
-                    size = Random.nextFloat() * 11f + 5f,
+                    vy = (sin(angle) * speed).toFloat() - (2.5f * density),
+                    size = (Random.nextFloat() * 9f + 6f) * density,
                     color = colors[Random.nextInt(colors.size)],
-                    isStar = i % 2 == 0,
+                    isStar = i % 3 != 0,
                     phase = Random.nextFloat() * 6.28f
                 )
             )
@@ -73,13 +75,13 @@ class MagicSparkleView(context: Context, private val onFinished: () -> Unit) : V
 
     private fun startAnimation() {
         val animator = ValueAnimator.ofFloat(0f, 1f)
-        animator.duration = 1150L
+        animator.duration = 1800L
         animator.interpolator = DecelerateInterpolator()
         animator.addUpdateListener { anim ->
             progress = anim.animatedValue as Float
             for (p in particles) {
-                p.x += p.vx * (1f - progress * 0.5f)
-                p.y += p.vy * (1f - progress * 0.5f) + 0.35f
+                p.x += p.vx * (1f - progress * 0.55f)
+                p.y += p.vy * (1f - progress * 0.55f) + (0.28f * density)
             }
             invalidate()
             if (progress >= 1f) {
@@ -91,23 +93,34 @@ class MagicSparkleView(context: Context, private val onFinished: () -> Unit) : V
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val fade = (1f - progress).coerceIn(0f, 1f)
+        val fade = when {
+            progress < 0.7f -> 1f
+            else -> ((1f - progress) / 0.3f).coerceIn(0f, 1f)
+        }
+
         for (p in particles) {
-            val twinkle = (0.65f + 0.35f * sin(progress * 18f + p.phase)).coerceIn(0f, 1f)
+            val twinkle = (0.6f + 0.4f * sin(progress * 22f + p.phase)).coerceIn(0f, 1f)
+            val alphaVal = (255 * fade * twinkle).toInt().coerceIn(0, 255)
+            val currentSize = p.size * (1f - progress * 0.25f)
+
+            // Halo luminoso suave atras da particula
+            glowPaint.color = p.color
+            glowPaint.alpha = (alphaVal * 0.32f).toInt()
+            canvas.drawCircle(p.x, p.y, currentSize * 1.15f, glowPaint)
+
             paint.color = p.color
-            paint.alpha = (255 * fade * twinkle).toInt().coerceIn(0, 255)
-            val currentSize = p.size * (1f - progress * 0.35f)
+            paint.alpha = alphaVal
 
             if (p.isStar) {
                 drawFourPointStar(canvas, p.x, p.y, currentSize)
             } else {
-                canvas.drawCircle(p.x, p.y, currentSize * 0.45f, paint)
+                canvas.drawCircle(p.x, p.y, currentSize * 0.48f, paint)
             }
         }
     }
 
     private fun drawFourPointStar(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        val inner = r * 0.28f
+        val inner = r * 0.26f
         starPath.reset()
         starPath.moveTo(cx, cy - r)
         starPath.lineTo(cx + inner, cy - inner)
