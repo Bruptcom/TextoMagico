@@ -1,0 +1,123 @@
+package com.textomagico.app
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+class MagicSparkleView(context: Context, private val onFinished: () -> Unit) : View(context) {
+
+    private data class Particle(
+        var x: Float,
+        var y: Float,
+        val vx: Float,
+        val vy: Float,
+        val size: Float,
+        val color: Int,
+        val isStar: Boolean,
+        val phase: Float
+    )
+
+    private val particles = mutableListOf<Particle>()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val starPath = Path()
+    private var progress = 0f
+    private var initialized = false
+
+    private val colors = intArrayOf(
+        Color.parseColor("#FDE047"), // Ouro brilhante
+        Color.parseColor("#FBBF24"), // Ambar magico
+        Color.parseColor("#10B981"), // Verde esmeralda
+        Color.parseColor("#6EE7B7"), // Menta luminoso
+        Color.parseColor("#FFFFFF")  // Brilho branco
+    )
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (!initialized && w > 0 && h > 0) {
+            initialized = true
+            spawnParticles(w.toFloat(), h.toFloat())
+            startAnimation()
+        }
+    }
+
+    private fun spawnParticles(w: Float, h: Float) {
+        val centerX = w * 0.5f
+        val centerY = h * 0.65f
+        for (i in 0 until 65) {
+            val angle = Random.nextDouble(0.0, Math.PI * 2)
+            val speed = Random.nextFloat() * 14f + 3f
+            val startX = centerX + (Random.nextFloat() - 0.5f) * (w * 0.65f)
+            val startY = centerY + (Random.nextFloat() - 0.5f) * (h * 0.25f)
+            particles.add(
+                Particle(
+                    x = startX,
+                    y = startY,
+                    vx = (cos(angle) * speed).toFloat(),
+                    vy = (sin(angle) * speed).toFloat() - 6f,
+                    size = Random.nextFloat() * 11f + 5f,
+                    color = colors[Random.nextInt(colors.size)],
+                    isStar = i % 2 == 0,
+                    phase = Random.nextFloat() * 6.28f
+                )
+            )
+        }
+    }
+
+    private fun startAnimation() {
+        val animator = ValueAnimator.ofFloat(0f, 1f)
+        animator.duration = 1150L
+        animator.interpolator = DecelerateInterpolator()
+        animator.addUpdateListener { anim ->
+            progress = anim.animatedValue as Float
+            for (p in particles) {
+                p.x += p.vx * (1f - progress * 0.5f)
+                p.y += p.vy * (1f - progress * 0.5f) + 0.35f
+            }
+            invalidate()
+            if (progress >= 1f) {
+                onFinished()
+            }
+        }
+        animator.start()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val fade = (1f - progress).coerceIn(0f, 1f)
+        for (p in particles) {
+            val twinkle = (0.65f + 0.35f * sin(progress * 18f + p.phase)).coerceIn(0f, 1f)
+            paint.color = p.color
+            paint.alpha = (255 * fade * twinkle).toInt().coerceIn(0, 255)
+            val currentSize = p.size * (1f - progress * 0.35f)
+
+            if (p.isStar) {
+                drawFourPointStar(canvas, p.x, p.y, currentSize)
+            } else {
+                canvas.drawCircle(p.x, p.y, currentSize * 0.45f, paint)
+            }
+        }
+    }
+
+    private fun drawFourPointStar(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val inner = r * 0.28f
+        starPath.reset()
+        starPath.moveTo(cx, cy - r)
+        starPath.lineTo(cx + inner, cy - inner)
+        starPath.lineTo(cx + r, cy)
+        starPath.lineTo(cx + inner, cy + inner)
+        starPath.lineTo(cx, cy + r)
+        starPath.lineTo(cx - inner, cy + inner)
+        starPath.lineTo(cx - r, cy)
+        starPath.lineTo(cx - inner, cy - inner)
+        starPath.close()
+        canvas.drawPath(starPath, paint)
+    }
+}

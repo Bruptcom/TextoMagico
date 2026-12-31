@@ -428,6 +428,7 @@ class MagicAccessibilityService : AccessibilityService() {
             val finalText = edtPreview.text.toString()
             val savedTargetNode = activeNode
             closePopup()
+            showMagicDustEffect()
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                 insertOrCopyText(finalText, savedTargetNode)
             }, 120L)
@@ -523,6 +524,31 @@ class MagicAccessibilityService : AccessibilityService() {
 
         val formatted = String.format(java.util.Locale("pt", "BR"), "%,.2f", sum)
         return "$cleanBody\n\nTotal: R$ $formatted"
+    }
+
+    private fun showMagicDustEffect() {
+        try {
+            val sparkleParams = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            )
+            var addedView: View? = null
+            val sparkleView = MagicSparkleView(this) {
+                try {
+                    if (addedView != null) {
+                        windowManager.removeView(addedView)
+                        addedView = null
+                    }
+                } catch (_: Exception) {}
+            }
+            addedView = sparkleView
+            windowManager.addView(sparkleView, sparkleParams)
+        } catch (_: Exception) {}
     }
 
     private fun closePopup() {
